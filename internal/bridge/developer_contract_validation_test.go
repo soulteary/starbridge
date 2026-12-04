@@ -73,3 +73,97 @@ func TestDeveloperUIQueryValidatesOptionalStateAndPagination(t *testing.T) {
 		})
 	}
 }
+
+func TestIntegralConversionPreservesRepresentableValues(t *testing.T) {
+	for _, tc := range []struct {
+		value any
+		want  int64
+		ok    bool
+	}{
+		{int8(-3), -3, true}, {int16(-30), -30, true}, {int32(-300), -300, true},
+		{uint(3), 3, true}, {uint8(4), 4, true}, {uint16(5), 5, true}, {uint32(6), 6, true},
+		{uint64(9223372036854775807), 9223372036854775807, true}, {uint64(9223372036854775808), 0, false},
+		{json.Number("3e2"), 300, true}, {json.Number("3.5"), 0, false},
+		{float64(3), 0, false}, {"3", 0, false},
+	} {
+		if got, ok := integral(tc.value); got != tc.want || ok != tc.ok {
+			t.Errorf("integral(%T(%v)) = %d, %t; want %d, %t", tc.value, tc.value, got, ok, tc.want, tc.ok)
+		}
+	}
+}
+
+func TestBootstrapManifestRejectsUnsupportedSourceEntries(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		addEntry func(t *testing.T, dir string)
+		message  string
+	}{
+		{"not a directory", func(t *testing.T, dir string) {}, "must be a directory"},
+		{"unsupported extension", func(t *testing.T, dir string) {
+			t.Helper()
+			if err := os.WriteFile(filepath.Join(dir, "developer", "extra.txt"), nil, 0600); err != nil {
+				t.Fatal(err)
+			}
+		}, "only PowerShell and C#"},
+		{"oversized helper", func(t *testing.T, dir string) {
+			t.Helper()
+			f, err := os.Create(filepath.Join(dir, "developer", "large.cs"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer f.Close()
+			if err := f.Truncate((8 << 20) + 1); err != nil {
+				t.Fatal(err)
+			}
+		}, "8 MiB"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := fileTestDir(t)
+			if err := os.Mkdir(filepath.Join(dir, "developer"), 0700); err != nil {
+				t.Fatal(err)
+			}
+			input := dir
+			if tc.name == "not a directory" {
+				input = filepath.Join(dir, "desktop-bridge.ps1")
+				if err := os.WriteFile(input, nil, 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			tc.addEntry(t, dir)
+			if files, report, err := bootstrapManifest(input); err == nil || !strings.Contains(err.Error(), tc.message) || files != nil || report != nil {
+				t.Fatalf("manifest files=%v report=%q error=%v, want %q", files, report, err, tc.message)
+			}
+		})
+	}
+}
+
+func TestVisualResponseTreatsScreenshotAndObservationAsOneSnapshot(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		edit func(map[string]any)
+	}{
+		{"missing observation", func(d map[string]any) { delete(d, "observation") }},
+		{"observation expiry", func(d map[string]any) { d["observation"].(map[string]any)["expires_at"] = "invalid" }},
+		{"session process", func(d map[string]any) { d["observation"].(map[string]any)["pid"] = 120 }},
+		{"physical coordinate", func(d map[string]any) {
+			d["observation"].(map[string]any)["rect"] = map[string]any{"x": -107, "y": 17, "width": 16, "height": 8}
+		}},
+		{"unrecognized UIA state", func(d map[string]any) { d["uia"] = map[string]any{"status": "unknown"} }},
+		{"unrequested UIA metadata", func(d map[string]any) {
+			d["uia"] = map[string]any{"status": "not_requested", "complete": false, "error_code": "unexpected"}
+		}},
+		{"unconfirmed dispatch status", func(d map[string]any) { d["outcome"] = "already_satisfied" }},
+		{"missing click coordinate", func(d map[string]any) { delete(d, "input") }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			result := visualFixture(t, "ui.click")
+			if !validDeveloperVisual("ui.click", result) {
+				t.Fatal("valid acknowledgement rejected")
+			}
+			tc.edit(result)
+			if validDeveloperVisual("ui.click", result) {
+				t.Fatal("acknowledgement with uncorrelated data accepted")
+			}
+		})
+	}
+}

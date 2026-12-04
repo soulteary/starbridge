@@ -134,3 +134,44 @@ func TestDevelopmentWorkflowCancellationCannotReportCompleted(t *testing.T) {
 		})
 	}
 }
+
+func TestDevelopmentWorkflowPersistsFailedCleanup(t *testing.T) {
+	profile := DevelopmentProfile{Version: 1, VM: syntheticWorkflowVM,
+		Steps:   []DevelopmentStep{{Name: "status", Action: "vm.info"}},
+		Cleanup: &DevelopmentStep{Action: "vm.recycle", Params: map[string]any{"mode": "stop"}},
+	}
+	f := newFixture(t)
+	f.response = commandResult{exitCode: 1, stderr: "fixture cleanup failure"}
+	p := map[string]any{"profile_file": developmentProfileFixture(t, profile), "output_directory": t.TempDir()}
+	_, err := f.bridge.runDevelopmentProfile(t.Context(), syntheticWorkflowVM, p, true, true)
+	failure := checkCode(t, err, "WORKFLOW_FAILED")
+	if f.calls != 1 || failure.Details["cleanup"] != "failed" || failure.Details["failed_stage"] != "cleanup" {
+		t.Fatalf("unexpected cleanup result: calls=%d, details=%v", f.calls, failure.Details)
+	}
+	reportFile := failure.Details["report_file"].(string)
+	raw, err := os.ReadFile(filepath.Join(filepath.Dir(reportFile), "cleanup.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var result Result
+	if err := json.Unmarshal(raw, &result); err != nil || result["ok"] != false {
+		t.Fatalf("failed cleanup checkpoint = %s, error = %v", raw, err)
+	}
+}
+
+func TestDevelopmentWorkflowRequiresWritableRunDirectory(t *testing.T) {
+	profile := DevelopmentProfile{Version: 1, VM: syntheticWorkflowVM,
+		Steps: []DevelopmentStep{{Name: "status", Action: "vm.info"}},
+	}
+	f := newFixture(t)
+	profilePath := developmentProfileFixture(t, profile)
+	_, err := f.bridge.runDevelopmentProfile(t.Context(), syntheticWorkflowVM,
+		map[string]any{"profile_file": profilePath, "output_directory": profilePath}, false, true)
+	checkCode(t, err, "IO_ERROR")
+	_, err = f.bridge.runDevelopmentProfile(t.Context(), syntheticWorkflowVM,
+		map[string]any{"profile_file": profilePath, "output_directory": t.TempDir()}, true, true)
+	checkCode(t, err, "INVALID_PROFILE")
+	if f.calls != 0 {
+		t.Fatalf("invalid local run called the backend %d times", f.calls)
+	}
+}
