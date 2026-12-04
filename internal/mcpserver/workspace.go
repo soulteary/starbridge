@@ -463,6 +463,10 @@ func readWorkspaceJSON(path string) (map[string]any, error) {
 	if err != nil || len(data) > 65536 || !contract.ValidJSONUnicode(data) {
 		return nil, workspaceDenied()
 	}
+	return decodeWorkspaceObject(data)
+}
+
+func decodeWorkspaceObject(data []byte) (map[string]any, error) {
 	decoder := json.NewDecoder(bytes.NewReader(data))
 	decoder.UseNumber()
 	value, err := uniqueWorkspaceValue(decoder, 0)
