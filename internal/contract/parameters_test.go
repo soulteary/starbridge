@@ -19,7 +19,7 @@ func TestExactIntegerBoundaries(t *testing.T) {
 		{"1" + strings.Repeat("0", 10000) + "e-10000", 1, true},
 		{"1e" + strings.Repeat("9", 10000), 0, false},
 		{"1000.000000000000000000000000001", 0, false},
-		{"01", 0, false}, {"+1", 0, false}, {".1", 0, false}, {"1.", 0, false}, {"1e", 0, false},
+		{"", 0, false}, {"-", 0, false}, {"01", 0, false}, {"0.1E+1", 1, true}, {"1e-0", 1, true}, {"1e+", 0, false}, {"1e2x", 0, false}, {"+1", 0, false}, {".1", 0, false}, {"1.", 0, false}, {"1e", 0, false},
 	} {
 		name := test.input
 		if len(name) > 50 {
