@@ -3,6 +3,7 @@ package mcpserver
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -11,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/modelcontextprotocol/go-sdk/jsonrpc"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/soulteary/starbridge/internal/bridge"
 )
@@ -287,37 +289,52 @@ func TestMCPStdioHelper(t *testing.T) {
 	os.Exit(0)
 }
 func TestStdioProtocol(t *testing.T) {
-	for _, mode := range []string{"read", "write"} {
-		t.Run(mode, func(t *testing.T) {
-			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-			defer cancel()
-			command := exec.Command(os.Args[0], "-test.run=^TestMCPStdioHelper$")
-			command.Env = append(os.Environ(), "STARBRIDGE_TEST_MCP_STDIO="+mode)
-			command.Stderr = os.Stderr
-			session, err := mcp.NewClient(&mcp.Implementation{Name: "stdio test"}, nil).Connect(ctx, &mcp.CommandTransport{Command: command}, nil)
-			if err != nil {
-				t.Fatal(err)
-			}
-			defer session.Close()
-			result, err := session.ListTools(ctx, &mcp.ListToolsParams{})
-			if err != nil {
-				t.Fatal(err)
-			}
-			count := 5
-			if mode == "write" {
-				count = 9
-			}
-			if len(result.Tools) != count {
-				t.Fatalf("tools=%d", len(result.Tools))
-			}
-			payload := envelope(t, call(t, session, ctx, "vm_list", map[string]any{}))
-			if !strings.Contains(fmt.Sprint(payload), "测试 Windows") {
-				t.Fatal(payload)
-			}
-			requireCode(t, envelope(t, call(t, session, ctx, "guest_windows", map[string]any{"vm": "Win"})), "INTERACTIVE_SESSION_REQUIRED")
-			if err := session.Ping(ctx, nil); err != nil {
-				t.Fatal(err)
-			}
-		})
+	for _, protocol := range []string{"2025-11-25", "2026-07-28"} {
+		for _, mode := range []string{"read", "write"} {
+			t.Run(protocol+"/"+mode, func(t *testing.T) {
+				ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+				defer cancel()
+				command := exec.Command(os.Args[0], "-test.run=^TestMCPStdioHelper$")
+				command.Env = append(os.Environ(), "STARBRIDGE_TEST_MCP_STDIO="+mode)
+				command.Stderr = os.Stderr
+				session, err := mcp.NewClient(&mcp.Implementation{Name: "stdio test"}, nil).Connect(ctx, &mcp.CommandTransport{Command: command}, &mcp.ClientSessionOptions{ProtocolVersion: protocol})
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer session.Close()
+				result, err := session.ListTools(ctx, &mcp.ListToolsParams{})
+				if err != nil {
+					t.Fatal(err)
+				}
+				count := 5
+				if mode == "write" {
+					count = 9
+				}
+				if len(result.Tools) != count {
+					t.Fatalf("tools=%d", len(result.Tools))
+				}
+				payload := envelope(t, call(t, session, ctx, "vm_list", map[string]any{}))
+				if !strings.Contains(fmt.Sprint(payload), "测试 Windows") {
+					t.Fatal(payload)
+				}
+				requireCode(t, envelope(t, call(t, session, ctx, "guest_windows", map[string]any{"vm": "Win"})), "INTERACTIVE_SESSION_REQUIRED")
+				// MCP removed ping in the 2026-07-28 protocol. Exercise both sides
+				// of that change and check a real tool call still works afterwards.
+				err = session.Ping(ctx, nil)
+				if protocol == "2025-11-25" {
+					if err != nil {
+						t.Fatal(err)
+					}
+				} else {
+					var rpcErr *jsonrpc.Error
+					if !errors.As(err, &rpcErr) || rpcErr.Code != jsonrpc.CodeMethodNotFound {
+						t.Fatalf("ping: expected method not found, got %v", err)
+					}
+				}
+				if got := envelope(t, call(t, session, ctx, "vm_list", map[string]any{})); !strings.Contains(fmt.Sprint(got), "测试 Windows") {
+					t.Fatal(got)
+				}
+			})
+		}
 	}
 }

@@ -10,18 +10,18 @@ MCP Go SDK 的上游许可处于迁移期，其过渡说明、Apache-2.0、保�
 
 ## Components
 
-- `github.com/google/jsonschema-go` `v0.4.3`
-- `github.com/modelcontextprotocol/go-sdk` `v1.8.0`
+- `github.com/google/jsonschema-go` `v0.4.4`
+- `github.com/modelcontextprotocol/go-sdk` `v1.9.1`
 - `github.com/segmentio/asm` `v1.2.1`
 - `github.com/segmentio/encoding` `v0.5.4`
 - `github.com/yosida95/uritemplate/v3` `v3.0.2`
 - `golang.org/x/oauth2` `v0.38.0`
 - `golang.org/x/sync` `v0.25.0`
-- `golang.org/x/sys` `v0.50.0`
+- `golang.org/x/sys` `v0.51.0`
 - `golang.org/x/time` `v0.16.0`
 - Go runtime and standard library `go1.27.5`
 
-## github.com/google/jsonschema-go v0.4.3
+## github.com/google/jsonschema-go v0.4.4
 
 ### LICENSE
 
@@ -49,7 +49,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-## github.com/modelcontextprotocol/go-sdk v1.8.0
+## github.com/modelcontextprotocol/go-sdk v1.9.1
 
 ### LICENSE
 
@@ -450,7 +450,7 @@ rights granted to you under this License for this implementation of Go
 shall terminate as of the date such litigation is filed.
 ```
 
-## golang.org/x/sys v0.50.0
+## golang.org/x/sys v0.51.0
 
 ### LICENSE
 
